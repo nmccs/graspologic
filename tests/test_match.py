@@ -280,3 +280,20 @@ class TestGraphMatch(unittest.TestCase):
         score = misc[0]["score"]
         out_score = np.sum(A * B[perm_B][:, perm_B]) + np.trace(S[:, perm_B])
         self.assertEqual(score, out_score)
+
+    def test_low_rank_transport(self):
+        np.random.seed(888)
+        n = 50
+        p = 0.4
+        A, B = er_corr(n, p, 0.9)
+        perm = np.random.permutation(n)
+        B = B[perm][:, perm]
+        undo_perm = np.argsort(perm)
+
+        _, indices_B_lr, _, _ = graph_match(
+            A, B, transport=True, low_rank=True, rng=888
+        )
+        _, indices_B, _, _ = graph_match(A, B, transport=True, rng=888)
+
+        self.assertFalse(np.array_equal(indices_B_lr, indices_B))
+        self.assertTrue((undo_perm == indices_B_lr).mean() > 0.8)

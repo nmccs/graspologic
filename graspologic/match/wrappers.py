@@ -69,6 +69,8 @@ def graph_match(
     transport_regularizer: Scalar = 100,
     transport_tol: Scalar = 5e-2,
     transport_max_iter: Int = 1000,
+    low_rank: bool = False,
+    low_rank_rank: Int = 10,
     fast: bool = True,
 ) -> MatchResult:
     """
@@ -193,6 +195,14 @@ def graph_match(
         Setting this value higher may provide more precise solutions at the cost of
         longer computation time.
 
+    low_rank : bool, default=False
+        Whether to enable use of low-rank optimal transport for determining the step
+        direction. This may improve speed for larger problems.
+
+    low_rank_rank : int, default=10
+        Rank of the optimal transport matrix solution. Only used when ``low_rank`` is
+        ``True``.
+
     fast: bool, default=True
         Whether to use numerical shortcuts to speed up the computation. Typically will
         be faster for most applications, although requires storing intermediate
@@ -297,6 +307,8 @@ def graph_match(
         transport_regularizer=transport_regularizer,
         transport_tol=transport_tol,
         transport_max_iter=transport_max_iter,
+        low_rank=low_rank,
+        low_rank_rank=low_rank_rank,
         fast=fast,
     )
 

@@ -9,6 +9,7 @@ from typing import Callable, Optional, Union
 import numpy as np
 from beartype import beartype
 from ot import sinkhorn
+from ot.lowrank import sinkhorn_lr
 from scipy.optimize import linear_sum_assignment
 from sklearn.utils import check_scalar
 
@@ -81,6 +82,8 @@ class _GraphMatchSolver:
         transport_regularizer: Scalar = 100,
         transport_tol: Scalar = 5e-2,
         transport_max_iter: Int = 1000,
+        low_rank: bool = False,
+        low_rank_rank: Int = 10,
         fast: bool = True,
     ):
         # TODO check if init is doubly stochastic
@@ -112,6 +115,10 @@ class _GraphMatchSolver:
             transport_max_iter, name="transport_max_iter", target_type=int, min_val=1
         )
         self.transport_max_iter = transport_max_iter
+
+        self.low_rank = low_rank
+        check_scalar(low_rank_rank, name="low_rank_rank", target_type=int, min_val=1)
+        self.low_rank_rank = low_rank_rank
 
         self.fast = fast
 
@@ -334,7 +341,10 @@ class _GraphMatchSolver:
     ) -> np.ndarray:
         # [1] Algorithm 1 Line 4 - get direction Q by solving Eq. 8
         if self.transport:
-            Q = self.linear_sum_transport(gradient)
+            if self.low_rank:
+                Q = self.linear_sum_low_rank_transport(gradient)
+            else:
+                Q = self.linear_sum_transport(gradient)
         else:
             permutation = self.linear_sum_assignment(gradient, rng)
             Q = np.eye(self.n_unseed)[permutation]
@@ -388,6 +398,40 @@ class _GraphMatchSolver:
                 "`transport_regularizer`, increasing `transport_max_iter`, or this "
                 "could be the result of `transport_tol` set too small."
             )
+        return P_eps
+
+    def linear_sum_low_rank_transport(
+        self,
+        P: np.ndarray,
+    ) -> np.ndarray:
+        maximize = self.maximize
+        reg = self.transport_regularizer
+        rank = self.low_rank_rank
+
+        power = -1 if maximize else 1
+        lamb = reg / np.max(np.abs(P))
+        ones = np.ones(P.shape[0])
+        Q, R, g, log = sinkhorn_lr(
+            ones,
+            ones,
+            P,
+            power / lamb,
+            rank=rank,
+            stopThr=self.transport_tol,
+            numItermax=self.transport_max_iter,
+            log=True,
+            warn=False,
+        )
+        if log["niter"] == self.transport_max_iter - 1:
+            warnings.warn(
+                "Sinkhorn-Knopp algorithm for solving low-rank linear sum transport "
+                f"problem did not converge. The final error was {log['err'][-1]} "
+                f"and the `transport_tol` was {self.transport_tol}. "
+                "You may want to consider increasing "
+                "`transport_regularizer`, increasing `transport_max_iter`, or this "
+                "could be the result of `transport_tol` set too small."
+            )
+        P_eps = (Q * g) @ R.T
         return P_eps
 
     @write_status("Computing step size", 2)
